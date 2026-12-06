@@ -1,0 +1,20 @@
+id,source_text,translation,status,reviewer
+00001,The experiment was run offline.,یہ تجربہ آف لائن کیا گیا تھا۔,approved,ajamal
+00002,We collected data from three sources.,ہم نے تین ذرائع سے ڈیٹا جمع کیا۔,approved,sfarooq
+00003,The results show a clear improvement.,نتائج واضح بہتری دکھاتے ہیں۔,needs_review,mshah
+00004,Please check the translation again.,"براہِ کرم ترجمہ دوبارہ دیکھیں۔
+کیا یہ جملہ درست ہے؟",in_progress,asiddiqui
+00005,This sentence is ambiguous.,یہ جملہ مبہم ہے۔,needs_review,sfarooq
+00006,The model was trained on Urdu data.,ماڈل کو اُردو کے ڈیٹا پر تربیت دی گئی۔,approved,ajamal
+00007,We use a simple evaluation metric.,ہم ایک سادہ پیمانہ استعمال کرتے ہیں۔,approved,mshah
+00008,"The file contains 10,000 rows.","فائل میں 10,000 قطاریں ہیں۔",approved,asiddiqui
+00009,Can you verify this example?,کیا آپ اس مثال کی تصدیق کر سکتے ہیں؟,in_progress,ajamal
+00010,The context is unclear.,سیاق و سباق سے یہ واضح نہیں ہے۔,needs_review,sfarooq
+00011,We will update the dataset tomorrow.,ہم کل ڈیٹاسیٹ اپ ڈیٹ کریں گے۔,in_progress,mshah
+00012,The translation looks correct.,ترجمہ درست معلوم ہوتا ہے۔,approved,asiddiqui
+00013,"The term ""Corpus"" has a specific meaning.",اصطلاح «Corpus» کا ایک خاص مطلب ہے۔,needs_review,ajamal
+00014,Please keep the original punctuation.,براہِ کرم اصل رموزِ اوقاف برقرار رکھیں۔,approved,sfarooq
+00015,We found annotation errors.,ہمیں تشریح میں کچھ غلطیاں ملیں۔,needs_review,mshah
+00016,The summary is generally accurate.,خلاصہ عمومی طور پر درست ہے۔,approved,asiddiqui
+00017,This is a test sentence for review.,یہ جائزے کے لیے ایک آزمائشی جملہ ہے۔,in_progress,
+00018,The next version will include more data.,اگلے ورژن میں مزید ڈیٹا شامل ہوگا۔,approved,sfarooq

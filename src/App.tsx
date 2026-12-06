@@ -1,0 +1,158 @@
+import { useEffect, useState } from 'react'
+import { isTauri } from '@tauri-apps/api/core'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrentWebview } from '@tauri-apps/api/webview'
+import { getCurrentWindow } from '@tauri-apps/api/window'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import {
+  applyQuery, changeHistory, chooseFile, closeSession, feedback, hydratePreferences, openPath, patchPreferences, quit, select, writeDataset,
+} from './actions'
+import { DatasetHeading, ResizePanel, Sidebar, StatusBar, Tabs, Toolbar, Welcome } from './editor/Chrome'
+import { DatasetGrid, segmentSize } from './editor/Grid'
+import { Inspector } from './editor/Inspector'
+import { WorkspaceDialogs } from './editor/Dialogs'
+import { desktop } from './desktop'
+import { initialQuery } from './model'
+import type { Session } from './model'
+import { activeSession, setWorkspace, useWorkspace, workspace } from './workspace'
+
+function dispatchMenu(command: string) {
+  const session = activeSession()
+  switch (command) {
+    case 'open': return void chooseFile()
+    case 'import': return void chooseFile(true)
+    case 'save': return void writeDataset('save')
+    case 'save-as': return void writeDataset('saveAs')
+    case 'export': return void writeDataset('export')
+    case 'close': {
+      const { active } = workspace()
+      if (active !== null) void closeSession(active)
+      return
+    }
+    case 'quit': return void quit()
+    case 'settings': return setWorkspace({ modal: 'settings' })
+    case 'sidebar': return patchPreferences({ sidebar: !workspace().prefs.sidebar })
+    case 'inspector': return patchPreferences({ inspector: !workspace().prefs.inspector })
+    case 'find': return document.querySelector<HTMLInputElement>('#dataset-search')?.focus()
+    case 'filter': return session && setWorkspace({ modal: 'filter' })
+    case 'columns': return session && setWorkspace({ modal: 'columns' })
+    case 'jump': return session?.view.count && setWorkspace({ modal: 'jump' })
+    case 'refresh': return session && void applyQuery(session.query)
+    case 'reset': return session && void applyQuery(initialQuery)
+    case 'shortcuts': return setWorkspace({ modal: 'shortcuts' })
+    case 'project': return copyHelpText('https://github.com/muhammadanas0716/corpus', 'GitHub link copied')
+    case 'support': return copyHelpText('ma10016@nyu.edu', 'Support email copied')
+  }
+}
+
+function copyHelpText(value: string, message: string) {
+  void writeText(value)
+    .then(() => setWorkspace({ notice: { text: message } }))
+    .catch(feedback)
+}
+
+function useDesktopEvents() {
+  const [dragging, setDragging] = useState(false)
+  useEffect(() => {
+    if (!isTauri()) return
+    void hydratePreferences()
+    const window = getCurrentWindow()
+    const subscriptions = [
+      listen<string>('corpus-menu', ({ payload }) => dispatchMenu(payload)),
+      window.onCloseRequested((event) => {
+        event.preventDefault()
+        void quit()
+      }),
+      getCurrentWebview().onDragDropEvent(({ payload }) => {
+        setDragging(payload.type === 'enter' || payload.type === 'over')
+        if (payload.type === 'drop') {
+          const paths = payload.paths.filter((path) => /\.(csv|tsv|txt)$/i.test(path))
+          if (!paths.length) feedback('Drop a CSV, TSV, or delimited text file.')
+          else void (async () => { for (const path of paths) await openPath(path) })()
+        }
+      }),
+    ]
+    return () => {
+      for (const subscription of subscriptions) void subscription.then((unsubscribe) => unsubscribe()).catch(feedback)
+    }
+  }, [])
+  useEffect(() => {
+    const handler = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented || event.isComposing || workspace().modal) return
+      const editable = (event.target as HTMLElement | null)?.matches('textarea, input, select, [contenteditable]')
+      const key = event.key.toLowerCase()
+      if ((event.metaKey || event.ctrlKey) && key === 'f' && activeSession()) {
+        event.preventDefault()
+        document.querySelector<HTMLInputElement>('#dataset-search')?.focus()
+      } else if ((event.metaKey || event.ctrlKey) && key === 'z' && !editable) {
+        event.preventDefault()
+        void changeHistory(event.shiftKey)
+      } else if ((event.metaKey || event.ctrlKey) && key === 'g' && activeSession()?.view.count) {
+        event.preventDefault()
+        setWorkspace({ modal: 'jump' })
+      } else if (key === 'escape' && !editable && workspace().prefs.inspector) {
+        patchPreferences({ inspector: false })
+      }
+    }
+    document.addEventListener('keydown', handler)
+    return () => document.removeEventListener('keydown', handler)
+  }, [])
+  return dragging
+}
+
+function DatasetWorkspace({ session }: { session: Session }) {
+  const [range, setRange] = useState({ token: session.view.token, segment: 0 })
+  const segment = session.selection ? Math.floor(session.selection.index / segmentSize) :
+    range.token === session.view.token ? range.segment : 0
+  return <>
+    <DatasetHeading session={session} />
+    <DatasetGrid session={session} segment={segment} />
+    <StatusBar session={session} segment={segment} setSegment={(next) => {
+      if (session.selection) select(session.data.id, { index: next * segmentSize, column: session.selection.column })
+      setRange({ token: session.view.token, segment: next })
+    }} />
+  </>
+}
+
+export default function App() {
+  const prefs = useWorkspace((state) => state.prefs)
+  const session = useWorkspace((state) => state.sessions.find((entry) => entry.data.id === state.active))
+  const [leftWidth, setLeftWidth] = useState<number>()
+  const [rightWidth, setRightWidth] = useState<number>()
+  const dragging = useDesktopEvents()
+  const hasDataset = Boolean(session)
+  const hasRecords = Boolean(session?.view.count)
+  useEffect(() => {
+    if (isTauri()) void desktop.setDatasetMenu(hasDataset, hasRecords).catch(feedback)
+  }, [hasDataset, hasRecords])
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const applyTheme = () => {
+      const dark = prefs.theme === 'dark' || (prefs.theme === 'system' && media.matches)
+      document.documentElement.classList.toggle('dark', dark)
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+    }
+    applyTheme()
+    media.addEventListener('change', applyTheme)
+    return () => media.removeEventListener('change', applyTheme)
+  }, [prefs.theme])
+  useEffect(() => { document.documentElement.dataset.urduFont = prefs.font }, [prefs.font])
+  return <div className="app">
+    {prefs.sidebar && <ResizePanel side="left" width={leftWidth ?? prefs.sidebarWidth}
+      onResize={setLeftWidth} onEnd={(sidebarWidth) => { patchPreferences({ sidebarWidth }); setLeftWidth(undefined) }}><Sidebar /></ResizePanel>}
+    <main className="main-pane">
+      <Tabs />
+      <Toolbar session={session} />
+      {session ? <DatasetWorkspace key={session.data.id} session={session} /> : <>
+        <Welcome />
+        <StatusBar segment={0} setSegment={() => {}} />
+      </>}
+    </main>
+    {session && prefs.inspector && <ResizePanel side="right" width={rightWidth ?? prefs.inspectorWidth}
+      onResize={setRightWidth} onEnd={(inspectorWidth) => { patchPreferences({ inspectorWidth }); setRightWidth(undefined) }}>
+      <Inspector session={session} />
+    </ResizePanel>}
+    <WorkspaceDialogs session={session} />
+    {dragging && <div className="drop-overlay"><div>Drop files to open in Corpus</div></div>}
+  </div>
+}

@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Corpus support
+    url: https://github.com/muhammadanas0716/corpus#support-and-contributing
+    about: Get help using Corpus.
+  - name: Security reports
+    url: https://github.com/muhammadanas0716/corpus/security/advisories/new
+    about: Report a security issue privately.

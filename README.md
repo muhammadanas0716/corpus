@@ -1,0 +1,97 @@
+<img src="src-tauri/icons/128x128@2x.png" width="100" height="100" alt="Corpus logo, a pixel-art green book with a spreadsheet on the cover" align="right">
+
+# Corpus
+
+Corpus is a fast, offline macOS editor for CSV and TSV research datasets with an early-2000s desktop interface. Open, search, edit, and save large datasets, and read long English–Urdu translations in an inspector with adjustable text size and direction.
+
+[Download for Apple Silicon](https://github.com/muhammadanas0716/corpus/releases/latest) · [Report a bug](https://github.com/muhammadanas0716/corpus/issues/new/choose) · [Email support](mailto:ma10016@nyu.edu)
+
+## Install
+
+Download the disk image from [GitHub Releases](https://github.com/muhammadanas0716/corpus/releases/latest), open it, and drag Corpus to Applications. The current build targets Apple Silicon Macs with macOS 14 or later. The disk image contains an ad-hoc-signed, unnotarized app. You can also build Corpus locally from the source below.
+
+## Screenshots
+
+![Corpus in light mode with a silver toolbar, a bilingual dataset grid, and the record inspector](docs/screenshots/workspace-light.jpg)
+
+<details>
+<summary>Dark workspace and expanded Urdu editor</summary>
+
+![Corpus in dark mode with the record inspector open](docs/screenshots/workspace-dark.jpg)
+
+![Expanded right-to-left Urdu field editor at 200 percent zoom](docs/screenshots/urdu-field-zoom.jpg)
+
+</details>
+
+## Run locally
+
+Use macOS 14 or later with Apple Silicon, Xcode Command Line Tools, stable Rust, and Node.js 22.13 or later.
+
+```sh
+xcode-select --install  # On a fresh Mac
+npm ci
+npm run tauri dev
+```
+
+The Codex **Run** action builds and opens a standalone debug bundle through `./script/build_and_run.sh`. The development server serves the interface during development. The packaged app loads its interface and fonts from the bundle and runs offline.
+
+## Editing datasets
+
+- Open a file with **⌘O** or drag it into Corpus. Use the arrow next to **Open** for delimiter and header options. Corpus recognizes comma, tab, semicolon, and pipe delimiters.
+- Double-click a cell or press **Return** to edit. **Return** applies an edit, **Shift–Return** inserts a line break, and **Esc** cancels. The record inspector can display and edit the full value. Use **Text size** to zoom every inspector field, or use the expand button beside any field for a full-width editor with its own zoom. The direction menu applies to a column in the active tab.
+- Open **Columns** to append a named column or preview and delete an existing one. Column changes support undo and redo.
+- Enter a term in the search box and press **Return**. Use **Filter** for a column rule, and click a column heading to cycle through ascending, descending, and source order. After edits, **Refresh view** reapplies the active query.
+- The native **Dataset** menu contains search, filters, column management, and view controls. **Help** lists keyboard shortcuts and provides the support address.
+- Press **⌘G** to jump to a position in the current view. For datasets larger than 50,000 rows, the status bar also moves between scroll ranges.
+- **⌘S** explicitly saves the dataset in source order. **⇧⌘S** creates a copy and switches the active tab to that path. **Export** writes the visible query result in view order. Corpus checks the destination before committing a write and prompts before exporting potential spreadsheet formulas.
+
+UTF-8 and a leading UTF-8 BOM are supported. CSV and TSV values are kept as text, including leading zeros, empty fields, diacritics, and meaningful whitespace. Quotation and record terminators may be reserialized when writing a file.
+
+## Architecture
+
+- **Rust and Tauri IPC** handle operations that read or write files. Parsing, querying, and export use blocking workers with progress and cancellation. Writes use a temporary file beside the destination, synchronize it to disk, and then replace the destination atomically.
+- **SQLite** stores each open dataset in a private temporary file with stable row IDs, an ordered query index, and a transactional edit history. Column changes update the active layout and leave the row store intact until data is saved. A separate local database stores settings and recent files.
+- **React, TypeScript, Zustand, and shadcn/ui** provide the interface. TanStack Table manages columns and TanStack Virtual limits the rendered rows and columns. Requests send previews for the visible rectangle. The editor retrieves full values only for active records or cells.
+
+## Verification
+
+```sh
+npm run typecheck
+npm run lint
+npm run build
+cargo test --manifest-path src-tauri/Cargo.toml
+cargo test --manifest-path src-tauri/Cargo.toml --release benchmark_ -- --ignored --nocapture --test-threads=1
+```
+
+The tests cover quoted multiline Urdu, UTF-8 BOM and CRLF, delimiters and headerless files, malformed input, column changes, undo and redo, sorted and filtered exports, cancellation, and source file protection. The [translation review fixture](src-tauri/fixtures/translation-review.csv) is available for desktop testing.
+
+### Performance
+
+Release-mode backend timings on an Apple M1 Pro with 16 GB of memory. The million-row fixture contains five mixed English–Urdu columns and is 120 MB. Window timings are p95 across 200 offsets and include retrieval and JSON serialization. They exclude IPC and UI rendering.
+
+| Dataset | Open | Window p95 | Search | Sort | Save |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1,000 rows, 5 columns | 4.5 ms | 0.08 ms | 1.6 ms | 1.1 ms | 11.9 ms |
+| 100,000 rows, 5 columns | 101 ms | 0.05 ms | 34 ms | 47 ms | 51 ms |
+| 1,000,000 rows, 5 columns | 1.06 s | 0.05 ms | 0.33 s | 0.49 s | 0.48 s |
+| 20,000 rows, 320 columns | 0.43 s | 0.50 ms | — | — | — |
+
+The benchmark searches for a case-insensitive literal across all columns, sorts by the ID column, and saves the full dataset. On the million-row fixture, adding and deleting a column took 0.51 ms and 0.27 ms in the backend. The wide fixture retrieves 12 columns at a time. Timings vary with the data, storage, and machine.
+
+## Package for macOS
+
+```sh
+npm run tauri -- build --bundles app,dmg
+```
+
+Tauri writes the application to `src-tauri/target/release/bundle/macos/` and the disk image to `src-tauri/target/release/bundle/dmg/`. Local packages use ad-hoc signing. Developer ID signing and notarization are separate steps for distribution. [Tauri macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
+
+The application icon uses the transparent pixel-art book in `src-tauri/icons/corpus.png`. The sidebar wordmark uses the bundled Pixelify Sans face.
+
+## Support and contributing
+
+Email [ma10016@nyu.edu](mailto:ma10016@nyu.edu) for support. Use [GitHub Issues](https://github.com/muhammadanas0716/corpus/issues) for bugs and feature requests, or read the [contributing guide](CONTRIBUTING.md) before opening a pull request.
+
+## License
+
+Corpus is available under the [MIT License](LICENSE). Bundled fonts use their respective [SIL Open Font Licenses](src-tauri/licenses).
