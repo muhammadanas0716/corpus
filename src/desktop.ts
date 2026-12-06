@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core'
 import type {
-  ColumnChange, Dataset, DatasetUpdate, DocumentState, ImportOptions, Preferences, Progress, Query, RecordData, View, WriteOutcome, WriteRequest,
+  ColumnChange, Dataset, DatasetUpdate, DocumentState, ImportOptions, Preferences, Progress, Query, RecordData, View,
+  WorkspaceDrag, WorkspacePath, WriteOutcome, WriteRequest,
 } from './model'
 
 export const desktop = {
@@ -26,4 +27,7 @@ export const desktop = {
   preferences: () => invoke<Partial<Preferences> | null>('load_preferences'),
   savePreferences: (value: Preferences) => invoke<void>('save_preferences', { value }),
   setDatasetMenu: (available: boolean, hasRecords: boolean) => invoke<void>('set_dataset_menu', { available, hasRecords }),
+  workspacePaths: (paths: string[]) => invoke<WorkspacePath[]>('workspace_paths', { paths }),
+  workspaceChildren: (path: string) => invoke<WorkspacePath[]>('workspace_children', { path }),
+  startWorkspaceDrag: (item: WorkspaceDrag) => invoke<void>('start_workspace_drag', { item }),
 }

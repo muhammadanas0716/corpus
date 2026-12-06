@@ -8,6 +8,7 @@ import { desktop } from '../desktop'
 import { columnName, count } from '../model'
 import type { Direction, RecordData, Session } from '../model'
 import { setWorkspace, updateSession, useWorkspace, workspace } from '../workspace'
+import { handleFieldZoom } from './fieldZoom'
 import { ZoomControls } from './ZoomControls'
 
 export const Inspector = memo(function Inspector({ session }: { session: Session }) {
@@ -20,6 +21,7 @@ export const Inspector = memo(function Inspector({ session }: { session: Session
   const record = loaded?.key === key ? loaded.row : undefined
   const { id } = data
   const { token } = view
+  const setZoom = (inspectorZoom: number) => patchPreferences({ inspectorZoom })
   useEffect(() => {
     if (index === undefined || paused) return
     let active = true
@@ -36,7 +38,8 @@ export const Inspector = memo(function Inspector({ session }: { session: Session
     if (next >= 0 && next < view.count) void selectAfterEdit(id, { index: next, column: selection?.column ?? 0 })
   }
 
-  return <aside className="inspector" aria-label="Record inspector" style={{ '--field-zoom': zoom / 100 } as CSSProperties}>
+  return <aside className="inspector" aria-label="Record inspector" style={{ '--field-zoom': zoom / 100 } as CSSProperties}
+    onKeyDown={(event) => handleFieldZoom(event, zoom, setZoom)}>
     <header className="inspector-header">
       <h2>Record inspector</h2>
       <Button size="icon-sm" variant="ghost" className="icon-button" aria-label="Close inspector" title="Close inspector"
@@ -53,7 +56,7 @@ export const Inspector = memo(function Inspector({ session }: { session: Session
         aria-label="Next record" onClick={() => navigate(1)}><ChevronRight /></Button>
     </div>
     <div className="inspector-zoom">
-      <span>Text size</span><ZoomControls value={zoom} setValue={(inspectorZoom) => patchPreferences({ inspectorZoom })} />
+      <span>Text size</span><ZoomControls value={zoom} setValue={setZoom} />
     </div>
     <div className="inspector-fields" key={`${data.id}:${token}:${index}`}>
       {index === undefined && <div className="inspector-empty">

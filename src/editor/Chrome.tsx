@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import {
   ArrowDownToLine, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Columns3, FilterIcon,
-  FolderOpen, PanelLeft, PanelRight, Plus, Redo2, Save, Search, Settings2, Table2, Undo2, X,
+  FolderOpen, PanelLeftClose, PanelLeftOpen, PanelRight, Plus, Redo2, Save, Search, Settings2, Table2, Undo2, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -11,10 +11,13 @@ import { activate, applyQuery, changeHistory, chooseFile, closeSession, openPath
 import { desktop } from '../desktop'
 import { columnName, count, delimiters, filterNames, formatBytes } from '../model'
 import type { Session } from '../model'
+import { acceptWorkspaceDrag, dropWorkspaceItem, pathItem, workspaceItemMime } from '../workspaceLibrary'
 import { setWorkspace, useWorkspace } from '../workspace'
 import { segmentSize } from './Grid'
+import { FinderDrag, WorkspaceLibrary } from './WorkspaceLibrary'
 
 export const FileIcon = Table2
+const sidebarToggleId = 'workspace-sidebar-toggle'
 
 export function ResizePanel({ side, width, onResize, onEnd, children }: {
   side: 'left' | 'right'; width: number; onResize: (width: number) => void; onEnd: (width: number) => void; children: ReactNode
@@ -56,33 +59,38 @@ export function ResizePanel({ side, width, onResize, onEnd, children }: {
   </div>
 }
 
-export function Sidebar() {
-  const sessions = useWorkspace((state) => state.sessions)
-  const active = useWorkspace((state) => state.active)
+export function Sidebar({ dropTarget }: { dropTarget?: string | null }) {
   const recents = useWorkspace((state) => state.prefs.recent)
   const busy = useWorkspace((state) => Boolean(state.job) || state.writing)
-  return <aside className="sidebar" aria-label="Workspace">
+  return <aside className="sidebar" aria-label="Workspace" data-workspace-drop-root
+    onDragOver={acceptWorkspaceDrag} onDrop={(event) => dropWorkspaceItem(event, null)}>
     <div className="brand">
       <span>Corpus</span>
-      <Button size="icon-sm" variant="outline" className="brand-open tool-button" title="Open dataset" aria-label="Open dataset"
-        disabled={busy} onClick={() => void chooseFile()}><Plus /></Button>
+      <div className="brand-actions">
+        <Button size="icon-sm" variant="outline" className="brand-open tool-button" title="Open dataset" aria-label="Open dataset"
+          disabled={busy} onClick={() => void chooseFile()}><Plus /></Button>
+        <Button size="icon-sm" variant="outline" className="tool-button" title="Collapse sidebar (⌘B)" aria-label="Collapse sidebar"
+          onClick={() => {
+            document.getElementById(sidebarToggleId)?.focus()
+            patchPreferences({ sidebar: false })
+          }}><PanelLeftClose /></Button>
+      </div>
     </div>
     <div className="sidebar-scroll">
-      <section>
-        <h2>Workspace</h2>
-        {sessions.length === 0 && <p className="sidebar-empty">No open datasets</p>}
-        {sessions.map(({ data }) => <button key={data.id} className={`file-entry${data.id === active ? ' current' : ''}`}
-          title={data.path} aria-current={data.id === active ? 'page' : undefined} disabled={busy} onClick={() => void activate(data.id)}>
-          <FileIcon /><span className="truncate">{data.name}</span>{data.state.dirty && <i className="dirty-dot" aria-label="Unsaved" />}
-        </button>)}
-      </section>
+      <WorkspaceLibrary dropTarget={dropTarget} />
       <section>
         <h2>Recent files</h2>
         {recents.length === 0 && <p className="sidebar-empty">Files you open appear here.</p>}
-        {recents.map(({ path, name, options }) => <button className="file-entry" title={path} key={path}
-          disabled={busy} onClick={() => void openPath(path, options)}>
-          <FileIcon /><span className="truncate">{name}</span>
-        </button>)}
+        {recents.map(({ path, name, options }) => <div className="library-row" key={path}>
+          <button className="file-entry" title={path} draggable={!busy} disabled={busy} onClick={() => void openPath(path, options)}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move'
+              event.dataTransfer.setData(workspaceItemMime, JSON.stringify({ ...pathItem({ path, name, directory: false }), options }))
+            }}>
+            <FileIcon /><span className="truncate">{name}</span>
+          </button>
+          {!busy && <FinderDrag name={name} item={() => ({ name, path, children: [] })} />}
+        </div>)}
       </section>
     </div>
     <button className="settings-entry" title="Settings" onClick={() => setWorkspace({ modal: 'settings' })}><Settings2 />Settings</button>
@@ -152,9 +160,11 @@ export function Toolbar({ session }: { session?: Session }) {
   const inspector = useWorkspace((state) => state.prefs.inspector)
   const draftChanged = useWorkspace((state) => state.draft?.initial !== state.draft?.value)
   const state = session?.data.state
+  const sidebarAction = sidebar ? 'Collapse sidebar' : 'Show sidebar'
   return <div className="toolbar" aria-label="Dataset actions">
-    <Button className="tool-button icon-button" variant="ghost" size="icon-sm" title="Toggle sidebar (⌘B)" aria-label="Toggle sidebar"
-      aria-pressed={sidebar} onClick={() => patchPreferences({ sidebar: !sidebar })}><PanelLeft /></Button>
+    <Button id={sidebarToggleId} className="tool-button icon-button" variant="ghost" size="icon-sm"
+      title={`${sidebarAction} (⌘B)`} aria-label={sidebarAction} aria-expanded={sidebar}
+      onClick={() => patchPreferences({ sidebar: !sidebar })}>{sidebar ? <PanelLeftClose /> : <PanelLeftOpen />}</Button>
     <div className="toolbar-group">
       <Button className="tool-button labeled-tool" variant="outline" title="Open dataset (⌘O)" disabled={busy}
         onClick={() => void chooseFile()}><FolderOpen /><span>Open</span></Button>

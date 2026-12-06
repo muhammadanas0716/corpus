@@ -37,6 +37,10 @@ export function patchPreferences(patch: Partial<Preferences>) {
   }
 }
 
+export function flushPreferences() {
+  return savingPreferences
+}
+
 function remember(session: Session['data']) {
   patchPreferences({ recent: [
     { path: session.path, name: session.name, options: { headers: session.headers, delimiter: session.delimiter } },
@@ -134,7 +138,7 @@ export async function quit() {
     if (dirty && !await confirm('Discard all unsaved changes?', {
       title: 'Quit Corpus', kind: 'warning', okLabel: 'Discard and quit', cancelLabel: 'Keep editing',
     })) return
-    await savingPreferences
+    await flushPreferences()
     await getCurrentWindow().destroy()
   } catch (error) { feedback(error) }
   finally { quitting = false }

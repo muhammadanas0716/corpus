@@ -8,6 +8,7 @@ mod delimited;
 mod dock;
 mod jobs;
 mod query;
+mod workspace_files;
 
 fn main() {
     commands::run();

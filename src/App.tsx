@@ -5,7 +5,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import {
-  applyQuery, changeHistory, chooseFile, closeSession, feedback, hydratePreferences, openPath, patchPreferences, quit, select, writeDataset,
+  applyQuery, changeHistory, chooseFile, closeSession, feedback, hydratePreferences, patchPreferences, quit, select, writeDataset,
 } from './actions'
 import { DatasetHeading, ResizePanel, Sidebar, StatusBar, Tabs, Toolbar, Welcome } from './editor/Chrome'
 import { DatasetGrid, segmentSize } from './editor/Grid'
@@ -14,7 +14,9 @@ import { WorkspaceDialogs } from './editor/Dialogs'
 import { desktop } from './desktop'
 import { initialQuery } from './model'
 import type { Session } from './model'
+import { checkForUpdates } from './updates'
 import { activeSession, setWorkspace, useWorkspace, workspace } from './workspace'
+import { dropWorkspacePaths } from './workspaceLibrary'
 
 function dispatchMenu(command: string) {
   const session = activeSession()
@@ -40,6 +42,7 @@ function dispatchMenu(command: string) {
     case 'refresh': return session && void applyQuery(session.query)
     case 'reset': return session && void applyQuery(initialQuery)
     case 'shortcuts': return setWorkspace({ modal: 'shortcuts' })
+    case 'check-updates': return void checkForUpdates(true)
     case 'project': return copyHelpText('https://github.com/muhammadanas0716/corpus', 'GitHub link copied')
     case 'support': return copyHelpText('ma10016@nyu.edu', 'Support email copied')
   }
@@ -51,28 +54,53 @@ function copyHelpText(value: string, message: string) {
     .catch(feedback)
 }
 
+function workspaceDropTarget(x: number, y: number) {
+  const hit = document.elementFromPoint(x, y)
+  const sidebar = hit?.closest('[data-workspace-drop-root]')
+  return sidebar ? (hit?.closest<HTMLElement>('[data-workspace-folder]')?.dataset.workspaceFolder ?? null) : 'main'
+}
+
 function useDesktopEvents() {
-  const [dragging, setDragging] = useState(false)
+  const [dropTarget, setDropTarget] = useState<string | null>()
   useEffect(() => {
     if (!isTauri()) return
     void hydratePreferences()
-    const window = getCurrentWindow()
+    const updateCheck = window.setTimeout(() => void checkForUpdates(false), 2500)
+    const appWindow = getCurrentWindow()
+    const mac = navigator.platform.startsWith('Mac')
+    let dragInset: Promise<number> | undefined
+    let dragEvent = 0
     const subscriptions = [
       listen<string>('corpus-menu', ({ payload }) => dispatchMenu(payload)),
-      window.onCloseRequested((event) => {
+      listen<{ message: string }>('dragout://error', ({ payload }) => feedback(payload.message)),
+      appWindow.onCloseRequested((event) => {
         event.preventDefault()
         void quit()
       }),
       getCurrentWebview().onDragDropEvent(({ payload }) => {
-        setDragging(payload.type === 'enter' || payload.type === 'over')
-        if (payload.type === 'drop') {
-          const paths = payload.paths.filter((path) => /\.(csv|tsv|txt)$/i.test(path))
-          if (!paths.length) feedback('Drop a CSV, TSV, or delimited text file.')
-          else void (async () => { for (const path of paths) await openPath(path) })()
+        const event = ++dragEvent
+        if (payload.type === 'leave') {
+          dragInset = undefined
+          setDropTarget(undefined)
+          return
         }
+        // On macOS Wry reports points from the decorated window's top edge.
+        dragInset ??= mac ? appWindow.outerSize().then(({ height }) =>
+          Math.max(0, height / window.devicePixelRatio - window.innerHeight)).catch(() => 0) : Promise.resolve(0)
+        const inset = dragInset
+        if (payload.type === 'drop') dragInset = undefined
+        void inset.then((top) => {
+          const scale = mac ? 1 : window.devicePixelRatio
+          const target = workspaceDropTarget(payload.position.x / scale, payload.position.y / scale - top)
+          if (payload.type === 'drop') {
+            if (event === dragEvent) setDropTarget(undefined)
+            if (!workspace().modal) void dropWorkspacePaths(payload.paths, target === 'main' ? undefined : target)
+          } else if (event === dragEvent) setDropTarget(target)
+        })
       }),
     ]
     return () => {
+      window.clearTimeout(updateCheck)
       for (const subscription of subscriptions) void subscription.then((unsubscribe) => unsubscribe()).catch(feedback)
     }
   }, [])
@@ -97,7 +125,7 @@ function useDesktopEvents() {
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [])
-  return dragging
+  return dropTarget
 }
 
 function DatasetWorkspace({ session }: { session: Session }) {
@@ -119,7 +147,7 @@ export default function App() {
   const session = useWorkspace((state) => state.sessions.find((entry) => entry.data.id === state.active))
   const [leftWidth, setLeftWidth] = useState<number>()
   const [rightWidth, setRightWidth] = useState<number>()
-  const dragging = useDesktopEvents()
+  const dropTarget = useDesktopEvents()
   const hasDataset = Boolean(session)
   const hasRecords = Boolean(session?.view.count)
   useEffect(() => {
@@ -139,7 +167,7 @@ export default function App() {
   useEffect(() => { document.documentElement.dataset.urduFont = prefs.font }, [prefs.font])
   return <div className="app">
     {prefs.sidebar && <ResizePanel side="left" width={leftWidth ?? prefs.sidebarWidth}
-      onResize={setLeftWidth} onEnd={(sidebarWidth) => { patchPreferences({ sidebarWidth }); setLeftWidth(undefined) }}><Sidebar /></ResizePanel>}
+      onResize={setLeftWidth} onEnd={(sidebarWidth) => { patchPreferences({ sidebarWidth }); setLeftWidth(undefined) }}><Sidebar dropTarget={dropTarget} /></ResizePanel>}
     <main className="main-pane">
       <Tabs />
       <Toolbar session={session} />
@@ -153,6 +181,6 @@ export default function App() {
       <Inspector session={session} />
     </ResizePanel>}
     <WorkspaceDialogs session={session} />
-    {dragging && <div className="drop-overlay"><div>Drop files to open in Corpus</div></div>}
+    {dropTarget === 'main' && <div className="drop-overlay"><div>Drop datasets or folders into Corpus</div></div>}
   </div>
 }

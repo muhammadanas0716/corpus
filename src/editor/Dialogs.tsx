@@ -142,7 +142,7 @@ const shortcuts = [
   ['Open dataset', '⌘O'], ['Save', '⌘S'], ['Save As', '⇧⌘S'],
   ['Find rows', '⌘F'], ['Filter rows', '⇧⌘F'], ['Go to record', '⌘G'],
   ['Undo', '⌘Z'], ['Redo', '⇧⌘Z'], ['Edit a cell', 'Return'],
-  ['Move between cells', 'Tab or arrow keys'], ['Close dataset', '⌘W'],
+  ['Move between cells', 'Tab or arrow keys'], ['Zoom field text', '⌘+ / ⌘−'], ['Close dataset', '⌘W'],
 ]
 
 function Shortcuts() {

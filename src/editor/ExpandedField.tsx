@@ -6,6 +6,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { commitDraft } from '../actions'
 import type { ExpandedField as Field } from '../model'
 import { setWorkspace, useWorkspace } from '../workspace'
+import { handleFieldZoom } from './fieldZoom'
 import { ZoomControls } from './ZoomControls'
 
 export function ExpandedField({ field, close }: { field: Field; close: () => void }) {
@@ -22,6 +23,7 @@ export function ExpandedField({ field, close }: { field: Field; close: () => voi
   }
 
   return <form className="expanded-field" style={{ '--field-zoom': zoom / 100 } as CSSProperties}
+    onKeyDown={(event) => handleFieldZoom(event, zoom, setZoom)}
     onSubmit={(event) => { event.preventDefault(); void apply() }}>
     <DialogHeader>
       <DialogTitle>{field.label}</DialogTitle>

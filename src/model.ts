@@ -7,8 +7,13 @@ export type Direction = 'auto' | 'ltr' | 'rtl'
 export type Theme = 'system' | 'light' | 'dark'
 export type Font = 'naskh' | 'nastaliq' | 'system'
 export type Recent = { path: string; name: string; options: ImportOptions }
+export type WorkspacePath = { path: string; name: string; directory: boolean }
+export type WorkspaceItem = { id: string; parent: string | null; name: string }
+  & ({ kind: 'folder'; path?: string } | { kind: 'file'; path: string; options?: ImportOptions })
+export type WorkspaceDrag = { name: string; path?: string; children: WorkspaceDrag[] }
 export type Preferences = {
   recent: Recent[]
+  workspaceItems: WorkspaceItem[]
   theme: Theme
   font: Font
   sidebar: boolean
@@ -20,7 +25,7 @@ export type Preferences = {
   wrap: boolean
 }
 export const defaults: Preferences = {
-  recent: [], theme: 'system', font: 'naskh', sidebar: true, sidebarWidth: 218,
+  recent: [], workspaceItems: [], theme: 'system', font: 'naskh', sidebar: true, sidebarWidth: 218,
   inspector: true, inspectorWidth: 316, inspectorZoom: 100, rowHeight: 34, wrap: false,
 }
 export type DocumentState = {

@@ -26,6 +26,7 @@ use crate::{
     },
     jobs::{Job, Progress},
     query::Query,
+    workspace_files,
 };
 
 type IpcResult<T> = Result<T, String>;
@@ -368,6 +369,13 @@ fn setup_menu(app: &AppHandle) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let shortcuts = MenuItem::with_id(app, "shortcuts", "Keyboard Shortcuts…", true, None::<&str>)?;
+    let updates = MenuItem::with_id(
+        app,
+        "check-updates",
+        "Check for Updates…",
+        true,
+        None::<&str>,
+    )?;
     let project = MenuItem::with_id(
         app,
         "project",
@@ -444,7 +452,12 @@ fn setup_menu(app: &AppHandle) -> tauri::Result<()> {
             &PredefinedMenuItem::fullscreen(app, None)?,
         ],
     )?;
-    let help = Submenu::with_items(app, "Help", true, &[&shortcuts, &project, &support])?;
+    let help = Submenu::with_items(
+        app,
+        "Help",
+        true,
+        &[&updates, &shortcuts, &project, &support],
+    )?;
     app.set_menu(Menu::with_items(
         app,
         &[&app_menu, &file, &edit, &view, &dataset, &window, &help],
@@ -468,6 +481,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(
@@ -482,7 +497,10 @@ pub fn run() {
             app.manage(AppState::open(&settings)?);
             setup_menu(app.handle())?;
             #[cfg(target_os = "macos")]
-            crate::dock::show_book()?;
+            {
+                app.handle().plugin(tauri_plugin_dragout::init())?;
+                crate::dock::show_book()?;
+            }
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -503,7 +521,10 @@ pub fn run() {
             cancel_job,
             load_preferences,
             save_preferences,
-            set_dataset_menu
+            set_dataset_menu,
+            workspace_files::workspace_paths,
+            workspace_files::workspace_children,
+            workspace_files::start_workspace_drag
         ])
         .run(tauri::generate_context!())
         .expect("could not launch Corpus");

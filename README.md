@@ -10,6 +10,8 @@ Corpus is a fast, offline macOS editor for CSV and TSV research datasets with an
 
 Download the disk image from [GitHub Releases](https://github.com/muhammadanas0716/corpus/releases/latest), open it, and drag Corpus to Applications. The current build targets Apple Silicon Macs with macOS 14 or later. The disk image contains an ad-hoc-signed, unnotarized app. You can also build Corpus locally from the source below.
 
+Corpus checks for updates at launch. Open **Help → Check for Updates** to install a signed update and restart. If you downloaded version 0.1.0, install an updater-enabled release from GitHub once.
+
 ## Screenshots
 
 ![Corpus in light mode with a silver toolbar, a bilingual dataset grid, and the record inspector](docs/screenshots/workspace-light.jpg)
@@ -57,12 +59,13 @@ The Codex **Run** action builds and opens a standalone debug bundle through `./s
 ## Editing datasets
 
 - Open a file with **⌘O** or drag it into Corpus. Use the arrow next to **Open** for delimiter and header options. Corpus recognizes comma, tab, semicolon, and pipe delimiters.
-- Double-click a cell or press **Return** to edit. **Return** applies an edit, **Shift–Return** inserts a line break, and **Esc** cancels. The record inspector can display and edit the full value. Use **Text size** to zoom every inspector field, or use the expand button beside any field for a full-width editor with its own zoom. The direction menu applies to a column in the active tab.
+- Double-click a cell or press **Return** to edit. **Return** applies an edit, **Shift–Return** inserts a line break, and **Esc** cancels. Use **Text size** or **⌘+** and **⌘−** to zoom up to 500% in the record inspector and expanded field editor. The direction menu applies to a column in the active tab.
 - Open **Columns** to append a named column or preview and delete an existing one. Column changes support undo and redo.
 - Enter a term in the search box and press **Return**. Use **Filter** for a column rule, and click a column heading to cycle through ascending, descending, and source order. After edits, **Refresh view** reapplies the active query.
 - The native **Dataset** menu contains search, filters, column management, and view controls. **Help** lists keyboard shortcuts and provides the support address.
 - Press **⌘G** to jump to a position in the current view. For datasets larger than 50,000 rows, the status bar also moves between scroll ranges.
 - **⌘S** explicitly saves the dataset in source order. **⇧⌘S** creates a copy and switches the active tab to that path. **Export** writes the visible query result in view order. Corpus checks the destination before committing a write and prompts before exporting potential spreadsheet formulas.
+- Use **New workspace folder** beside **Workspace**. Drag a row onto a folder or the workspace root to organize it. Drop Finder folders into the sidebar to browse their datasets. Workspace folders organize links, and the **Drag to Finder** handle copies saved files or folders out of Corpus.
 
 UTF-8 and a leading UTF-8 BOM are supported. CSV and TSV values are kept as text, including leading zeros, empty fields, diacritics, and meaningful whitespace. Quotation and record terminators may be reserialized when writing a file.
 
@@ -106,6 +109,10 @@ npm run tauri -- build --bundles app,dmg
 Tauri writes the application to `src-tauri/target/release/bundle/macos/` and the disk image to `src-tauri/target/release/bundle/dmg/`. Local packages use ad-hoc signing. Developer ID signing and notarization are separate steps for distribution. [Tauri macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 
 The application icon uses the transparent pixel-art book in `src-tauri/icons/corpus.png`. The sidebar wordmark uses the bundled Pixelify Sans face.
+
+### Publish a release
+
+Bump the version in the Tauri config, Cargo manifest, and npm package, and commit the updated lockfiles. Push a matching tag, such as `v0.2.1`. GitHub Actions tests the release, builds the Apple Silicon DMG, and publishes it with the signed updater archive and manifest. Keep the updater signing key backed up so future builds can update existing installations.
 
 ## Support and contributing
 

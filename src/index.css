@@ -134,14 +134,33 @@
 .pane-right .pane-handle { left: -4px; }
 .main-pane { position: relative; flex: 1 1 0; display: flex; flex-direction: column; min-width: 380px; container-type: inline-size; }
 
-.sidebar { height: 100%; display: flex; flex-direction: column; background: var(--brushed); }
-.brand { display: flex; align-items: center; justify-content: space-between; min-height: 67px; padding: 0 12px 0 15px; border-bottom: 2px groove var(--line-strong); }
+.sidebar { container: workspace-sidebar / inline-size; height: 100%; display: flex; flex-direction: column; background: var(--brushed); }
+.brand { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 67px; padding: 0 12px 0 15px; border-bottom: 2px groove var(--line-strong); }
 .brand span { color: var(--brand); font-family: "Pixelify Sans", monospace; font-size: 30px; font-weight: 700; letter-spacing: -.045em; text-shadow: 1px 1px 0 var(--bevel-high); }
+.brand-actions { display: flex; flex-shrink: 0; gap: 4px; }
 .brand .brand-open { color: var(--brand); border-color: var(--line-strong); }
+@container workspace-sidebar (max-width: 190px) {
+  .brand { padding-inline: 8px; }
+  .brand span { font-size: 23px; }
+}
 .sidebar-scroll { flex: 1; overflow: auto; padding: 0 6px; }
 .sidebar-scroll section { padding: 9px 0 11px; border-bottom: 1px solid var(--line-strong); }
 .sidebar-scroll h2 { margin: 0 8px 7px; font-size: 12px; font-weight: 700; letter-spacing: 0; color: var(--ink); }
 .sidebar-empty { margin: 2px 8px 0; font-size: 11px; line-height: 1.55; color: var(--muted); }
+.library-heading { display: flex; align-items: center; justify-content: space-between; padding: 0 4px 3px 0; }
+.library-heading h2 { margin-bottom: 0; }
+.library-row { display: flex; position: relative; align-items: center; border-radius: 2px; }
+.library-row .file-entry { flex: 1; gap: 5px; }
+.library-row .file-entry[draggable="true"] { cursor: grab; }
+.library-row .library-tool { display: none; }
+.library-row:hover .library-tool, .library-row:focus-within .library-tool { display: inline-flex; }
+.library-tool { align-items: center; justify-content: center; width: 21px; height: 21px; color: var(--muted); flex-shrink: 0; }
+.library-tool:not(:disabled):hover { background: var(--chrome-hover); color: var(--brand); }
+.library-tool svg, .file-entry .library-disclosure { width: 12px; height: 12px; flex-shrink: 0; }
+.finder-drag { cursor: grab; touch-action: none; }
+.library-drop-target { background: var(--chrome-hover); outline: 1px dashed var(--focus); outline-offset: -2px; }
+.library-create { display: flex; align-items: center; gap: 4px; padding: 3px 4px 5px; }
+.library-create input { min-width: 0; height: 25px; background: var(--field); font-size: 12px; }
 .file-entry { border-left: 2px solid transparent; border-radius: 2px; display: flex; align-items: center; gap: 8px; padding: 0 7px; height: 29px; width: 100%; text-align: left; min-width: 0; font-size: 12px; }
 .file-entry svg, .settings-entry svg { width: 15px; height: 15px; color: var(--muted); stroke-width: 1.7; }
 .file-entry:hover, .settings-entry:hover { background: var(--chrome-hover); }
