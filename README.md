@@ -15,13 +15,32 @@ Download the disk image from [GitHub Releases](https://github.com/muhammadanas07
 ![Corpus in light mode with a silver toolbar, a bilingual dataset grid, and the record inspector](docs/screenshots/workspace-light.jpg)
 
 <details>
-<summary>Dark workspace and expanded Urdu editor</summary>
+<summary>Dark workspace</summary>
 
 ![Corpus in dark mode with the record inspector open](docs/screenshots/workspace-dark.jpg)
 
+</details>
+
+## Urdu support · اردو متن
+
+<p lang="ur" dir="rtl">کارپس میں اردو متن دائیں سے بائیں پڑھیں اور اس میں ترمیم کریں۔ نستعلیق یا نسخ فونٹ منتخب کریں اور طویل تراجم کو آسانی سے پڑھنے کے لیے متن کا سائز بڑھائیں۔</p>
+
 ![Expanded right-to-left Urdu field editor at 200 percent zoom](docs/screenshots/urdu-field-zoom.jpg)
 
-</details>
+## Performance
+
+Median of three runs on an Apple M1 Pro Mac with 16 GB of RAM, using synthetic six-column multilingual CSVs.
+
+| Rows | Corpus import | Corpus search | Corpus sort | Excel open |
+| ---: | ---: | ---: | ---: | ---: |
+| 250,000 | 0.30 s | 0.10 s | 0.14 s | 5.20 s |
+| 1,000,000 | 1.21 s | 0.41 s | 0.64 s | 18.98 s |
+| 2,000,000 | 2.22 s | 0.82 s | 1.32 s | Over worksheet limit |
+| 5,000,000 | 5.84 s | 2.06 s | 3.47 s | Over worksheet limit |
+
+Corpus import timing includes fetching the first 64 rows in the release engine. Excel for Mac 16.115.2 was timed from opening the same CSV to a ready worksheet. A single Excel worksheet holds up to 1,048,576 rows. [Microsoft’s worksheet limits](https://support.microsoft.com/en-us/excel/excel-specifications-and-limits).
+
+The five-million-row file was 925 MB. Corpus exported it in a median of 3.05 seconds, and every exported row matched the original. The engine peaked at 31 MiB of RAM and used 1.07 GB of temporary disk space after import.
 
 ## Run locally
 
@@ -65,7 +84,7 @@ cargo test --manifest-path src-tauri/Cargo.toml --release benchmark_ -- --ignore
 
 The tests cover quoted multiline Urdu, UTF-8 BOM and CRLF, delimiters and headerless files, malformed input, column changes, undo and redo, sorted and filtered exports, cancellation, and source file protection. The [translation review fixture](src-tauri/fixtures/translation-review.csv) is available for desktop testing.
 
-### Performance
+### Backend microbenchmarks
 
 Release-mode backend timings on an Apple M1 Pro with 16 GB of memory. The million-row fixture contains five mixed English–Urdu columns and is 120 MB. Window timings are p95 across 200 offsets and include retrieval and JSON serialization. They exclude IPC and UI rendering.
 
