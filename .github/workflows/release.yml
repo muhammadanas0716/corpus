@@ -3,6 +3,12 @@ name: Publish macOS release
 on:
   push:
     tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Version tag to build, such as v0.2.0
+        required: true
+        type: string
 
 permissions:
   contents: write
@@ -15,10 +21,13 @@ jobs:
   release:
     runs-on: macos-15
     timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
     steps:
       - name: Check out release
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
           persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -28,8 +37,8 @@ jobs:
       - name: Verify release version
         run: |
           expected="v$(node -p "require('./src-tauri/tauri.conf.json').version")"
-          test "$GITHUB_REF_NAME" = "$expected"
-          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$RELEASE_TAG" = "$expected"
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
       - name: Test the release
         run: |
           rustup toolchain install stable --profile minimal
@@ -48,20 +57,20 @@ jobs:
           npm run tauri -- build --ci --target aarch64-apple-darwin --bundles app,dmg --config "$RUNNER_TEMP/corpus-release.json"
           bundle=src-tauri/target/aarch64-apple-darwin/release/bundle
           codesign --verify --deep --strict "$bundle/macos/Corpus.app"
-          lipo -verify_arch arm64 "$bundle/macos/Corpus.app/Contents/MacOS/corpus"
-          node script/prepare_release.mjs "$bundle" "$RUNNER_TEMP/corpus-assets" "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+          test "$(lipo -archs "$bundle/macos/Corpus.app/Contents/MacOS/corpus")" = arm64
+          node script/prepare_release.mjs "$bundle" "$RUNNER_TEMP/corpus-assets" "$GITHUB_REPOSITORY" "$RELEASE_TAG"
       - name: Publish release and update manifest
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           assets=("$RUNNER_TEMP/corpus-assets/"*)
-          if state=$(gh release view "$GITHUB_REF_NAME" --json isDraft --jq .isDraft); then
+          if state=$(gh release view "$RELEASE_TAG" --json isDraft --jq .isDraft); then
             if [[ "$state" != true ]]; then
-              echo "Release $GITHUB_REF_NAME is already published."
+              echo "Release $RELEASE_TAG is already published."
               exit 0
             fi
-            gh release upload "$GITHUB_REF_NAME" "${assets[@]}" --clobber
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --draft --generate-notes --title "Corpus $GITHUB_REF_NAME" "${assets[@]}"
+            gh release create "$RELEASE_TAG" --verify-tag --draft --generate-notes --title "Corpus $RELEASE_TAG" "${assets[@]}"
           fi
-          gh release edit "$GITHUB_REF_NAME" --draft=false
+          gh release edit "$RELEASE_TAG" --draft=false
