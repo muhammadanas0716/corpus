@@ -108,7 +108,7 @@ npm run tauri -- build --bundles app,dmg
 
 Tauri writes the application to `src-tauri/target/release/bundle/macos/` and the disk image to `src-tauri/target/release/bundle/dmg/`. Local packages use ad-hoc signing. Developer ID signing and notarization are separate steps for distribution. [Tauri macOS signing guide](https://v2.tauri.app/distribute/sign/macos/).
 
-The application icon uses the transparent pixel-art book in `src-tauri/icons/corpus.png`. The sidebar wordmark uses the bundled Pixelify Sans face.
+The running and closed Dock tiles share the transparent pixel-art book. macOS loads the closed-state Dock plug-in in builds signed with an Apple-issued code-signing identity. Set `APPLE_SIGNING_IDENTITY` to use the same identity for the app and plug-in. The sidebar wordmark uses the bundled Pixelify Sans face.
 
 ### Publish a release
 

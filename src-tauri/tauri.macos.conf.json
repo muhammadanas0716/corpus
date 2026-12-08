@@ -1,0 +1,12 @@
+{
+  "build": {
+    "beforeBundleCommand": "bash script/build_dock_tile.sh"
+  },
+  "bundle": {
+    "macOS": {
+      "files": {
+        "PlugIns/CorpusDockTile.docktileplugin": "target/corpus-dock/CorpusDockTile.docktileplugin"
+      }
+    }
+  }
+}

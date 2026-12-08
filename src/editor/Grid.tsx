@@ -71,8 +71,8 @@ export const DatasetGrid = memo(function DatasetGrid({ session, segment }: GridP
   const rowHeight = useWorkspace((state) => state.prefs.wrap ? Math.max(64, state.prefs.rowHeight) : state.prefs.rowHeight)
   const wrap = useWorkspace((state) => state.prefs.wrap)
   // Subscribe to the edit location only. Typing re-renders InlineEditor, not the grid.
-  const editingRow = useWorkspace((state) => state.draft?.origin === 'grid' ? state.draft.row : undefined)
-  const editingColumn = useWorkspace((state) => state.draft?.origin === 'grid' ? state.draft.column : undefined)
+  const editingRow = useWorkspace((state) => state.draft?.origin === 'grid' && state.draft.datasetId === session.data.id ? state.draft.row : undefined)
+  const editingColumn = useWorkspace((state) => state.draft?.origin === 'grid' && state.draft.datasetId === session.data.id ? state.draft.column : undefined)
   const { data, view, selection, directions, query } = session
   const columnDefs = useMemo(() => data.columns.map((name, index) => ({
     id: String(data.columnIds[index]), header: columnName(name, index),
@@ -130,7 +130,7 @@ export const DatasetGrid = memo(function DatasetGrid({ session, segment }: GridP
   function sort(index: number) {
     const current = query.sort?.column === index ? query.sort : null
     const next = current?.descending ? null : { column: index, descending: Boolean(current) }
-    void applyQuery({ ...query, sort: next })
+    void applyQuery({ ...query, sort: next }, data.id)
   }
 
   function move(index: number, column: number) {
@@ -142,7 +142,7 @@ export const DatasetGrid = memo(function DatasetGrid({ session, segment }: GridP
   }
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.nativeEvent.isComposing || !view.count || !headers.length) return
+    if (event.nativeEvent.isComposing || !view.count || !headers.length || workspace().active !== data.id) return
     const editing = workspace().draft?.origin === 'grid'
     if (!editing && event.target !== scroll.current) return
     const { index = rowStart, column = 0 } = selection ?? {}
@@ -196,7 +196,7 @@ export const DatasetGrid = memo(function DatasetGrid({ session, segment }: GridP
 
   if (!view.count) return <div className="empty-grid">
     <strong>{data.rows ? 'No matching records' : 'This dataset has no records'}</strong>
-    {data.rows > 0 && <button className="text-button" onClick={() => void applyQuery({ ...query, search: '', filter: null })}>Clear search and filter</button>}
+    {data.rows > 0 && <button className="text-button" onClick={() => void applyQuery({ ...query, search: '', filter: null }, data.id)}>Clear search and filter</button>}
   </div>
 
   return <div

@@ -4,7 +4,8 @@ import { confirm, open, save } from '@tauri-apps/plugin-dialog'
 import { desktop } from './desktop'
 import { count, defaults, initialQuery } from './model'
 import type { ColumnChange, DatasetUpdate, ImportOptions, Preferences, Progress, Query, Selection, Session } from './model'
-import { activeSession, setWorkspace, updateSession, workspace } from './workspace'
+import { activeSession, focusDataset, setWorkspace, updateSession, workspace } from './workspace'
+import type { EditorLayout } from './workspace'
 
 const formats = [{ name: 'Delimited datasets', extensions: ['csv', 'tsv', 'txt'] }]
 const outputs = [
@@ -68,27 +69,40 @@ export async function chooseFile(advanced = false) {
   }
   choosingFile = true
   try {
-    const path = await open({ title: 'Open a dataset', filters: formats })
-    if (path && advanced) setWorkspace({ modal: { importPath: path } })
-    else if (path) await openPath(path)
+    const selection = await open({ title: advanced ? 'Open a dataset' : 'Open datasets', filters: formats, multiple: !advanced })
+    if (advanced && typeof selection === 'string') setWorkspace({ modal: { importPath: selection } })
+    else if (selection) await openPaths(typeof selection === 'string' ? [selection] : selection)
   } catch (error) { feedback(error) }
   finally { choosingFile = false }
+}
+
+export async function openPaths(paths: string[]) {
+  const failures: string[] = []
+  for (const path of new Set(paths)) {
+    const message = await openPath(path)
+    if (message?.includes('Operation cancelled')) break
+    if (message) failures.push(message)
+  }
+  if (failures.length) feedback(failures.join(' · '))
 }
 
 export async function openPath(path: string, options: ImportOptions = { delimiter: null, headers: true }) {
   if (workspace().job || workspace().writing || !await commitDraft() || workspace().job || workspace().writing) return
   try {
     const data = await runJob('Opening dataset', (jobId, progress) => desktop.open(path, options, jobId, progress))
-    setWorkspace(({ sessions }) => ({
-      sessions: sessions.some((item) => item.data.id === data.id) ? sessions : [...sessions, {
+    setWorkspace((state) => ({
+      ...focusDataset(state, data.id),
+      sessions: state.sessions.some((item) => item.data.id === data.id) ? state.sessions : [...state.sessions, {
         data, query: initialQuery, view: { token: 0, count: data.rows }, selection: null,
         directions: {}, queryStale: false,
       }],
-      active: data.id,
       modal: null,
     }))
     remember(data)
-  } catch (error) { feedback(error) }
+  } catch (error) {
+    feedback(error)
+    return error instanceof Error ? error.message : String(error)
+  }
 }
 
 export function select(id: number, selection: Selection) {
@@ -96,11 +110,24 @@ export function select(id: number, selection: Selection) {
 }
 
 export async function selectAfterEdit(id: number, selection: Selection) {
-  if (!workspace().draft || await commitDraft()) select(id, selection)
+  if ((!workspace().draft || await commitDraft()) && await activate(id)) select(id, selection)
 }
 
 export async function activate(id: number) {
-  if (!workspace().job && !workspace().writing && await commitDraft()) setWorkspace({ active: id })
+  if (workspace().job || workspace().writing) return false
+  if (workspace().active === id) return true
+  if (workspace().draft && !await commitDraft()) return false
+  const { job, writing, sessions } = workspace()
+  if (job || writing || !sessions.some((session) => session.data.id === id)) return false
+  setWorkspace((state) => focusDataset(state, id))
+  return true
+}
+
+export function setEditorLayout(layout: EditorLayout) {
+  const { active, panes, sessions, job, writing } = workspace()
+  if (active === null || job || writing) return
+  const second = sessions.find(({ data }) => data.id !== active)?.data.id ?? null
+  setWorkspace({ layout, panes: layout === 'single' ? null : panes ?? [active, second] })
 }
 
 export async function closeSession(id: number) {
@@ -114,11 +141,20 @@ export async function closeSession(id: number) {
       { title: 'Close dataset', kind: 'warning', okLabel: 'Discard changes', cancelLabel: 'Keep editing' },
     )) return
     await desktop.close(id)
-    setWorkspace(({ active, sessions, draft }) => {
+    setWorkspace(({ active, sessions, draft, panes, layout }) => {
       const next = sessions.filter((item) => item.data.id !== id)
       const index = sessions.findIndex((item) => item.data.id === id)
+      let remaining = panes
+      let nextActive = active
+      if (panes?.includes(id)) {
+        const other = panes[0] === id ? panes[1] : panes[0]
+        const replacement = next.find(({ data }) => data.id !== other)?.data.id
+        remaining = other !== null && replacement !== undefined
+          ? (panes[0] === id ? [replacement, other] : [other, replacement]) : null
+        if (active === id) nextActive = other ?? replacement ?? null
+      } else if (active === id) nextActive = next[Math.min(index, next.length - 1)]?.data.id ?? null
       return {
-        sessions: next, active: active === id ? next[Math.min(index, next.length - 1)]?.data.id ?? null : active,
+        sessions: next, active: nextActive, panes: remaining, layout: remaining ? layout : 'single',
         draft: active === id ? null : draft,
       }
     })
@@ -144,11 +180,9 @@ export async function quit() {
   finally { quitting = false }
 }
 
-export async function applyQuery(query: Query) {
-  if (workspace().job || workspace().writing || !await commitDraft() || workspace().job || workspace().writing) return
-  const session = activeSession()
-  if (!session) return
-  const id = session.data.id
+export async function applyQuery(query: Query, id = workspace().active) {
+  if (id === null || workspace().job || workspace().writing || !await commitDraft() || workspace().job || workspace().writing) return
+  if (!workspace().sessions.some(({ data }) => data.id === id)) return
   try {
     const view = await runJob('Updating view', (jobId, progress) => desktop.query(id, query, jobId, progress))
     updateSession(id, (item) => ({
@@ -211,8 +245,9 @@ export async function changeColumns(change: ColumnChange) {
 }
 
 async function updateDataset(run: (session: Session) => Promise<DatasetUpdate> | null) {
+  const id = workspace().active
   if (workspace().job || workspace().writing || !await commitDraft() || workspace().job || workspace().writing) return false
-  const session = activeSession()
+  const session = workspace().sessions.find(({ data }) => data.id === id)
   if (!session) return false
   const request = run(session)
   if (!request) return false
@@ -243,17 +278,19 @@ async function updateDataset(run: (session: Session) => Promise<DatasetUpdate> |
   } finally {
     setWorkspace({ writing: false })
   }
-  if (refresh && (refresh.search || refresh.filter || refresh.sort || refresh.caseSensitive)) await applyQuery(refresh)
+  if (refresh && (refresh.search || refresh.filter || refresh.sort || refresh.caseSensitive)) await applyQuery(refresh, data.id)
   return true
 }
 
 export async function writeDataset(mode: 'save' | 'saveAs' | 'export') {
+  const id = workspace().active
   if (workspace().job || workspace().writing || choosingFile || !await commitDraft() || workspace().job || workspace().writing) return
-  let session = activeSession()
+  const getSession = () => workspace().sessions.find(({ data }) => data.id === id)
+  let session = getSession()
   if (!session) return
   if (mode === 'export' && session.queryStale) {
-    await applyQuery(session.query)
-    session = activeSession()
+    await applyQuery(session.query, session.data.id)
+    session = getSession()
     if (!session || session.queryStale) return
   }
   setWorkspace({ writing: true })

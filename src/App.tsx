@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWebview } from '@tauri-apps/api/webview'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import {
-  applyQuery, changeHistory, chooseFile, closeSession, feedback, hydratePreferences, patchPreferences, quit, select, writeDataset,
+  activate, applyQuery, changeHistory, chooseFile, closeSession, feedback, hydratePreferences, patchPreferences, quit, select, writeDataset,
 } from './actions'
 import { DatasetHeading, ResizePanel, Sidebar, StatusBar, Tabs, Toolbar, Welcome } from './editor/Chrome'
 import { DatasetGrid, segmentSize } from './editor/Grid'
@@ -128,18 +129,54 @@ function useDesktopEvents() {
   return dropTarget
 }
 
-function DatasetWorkspace({ session }: { session: Session }) {
+const DatasetWorkspace = memo(function DatasetWorkspace({ session, active }: { session: Session; active: boolean }) {
   const [range, setRange] = useState({ token: session.view.token, segment: 0 })
   const segment = session.selection ? Math.floor(session.selection.index / segmentSize) :
     range.token === session.view.token ? range.segment : 0
-  return <>
+  return <section className="dataset-pane" aria-label={`Editor for ${session.data.name}`} data-active={active}
+    onPointerDownCapture={() => { if (!active) void activate(session.data.id) }}
+    onFocusCapture={() => { if (!active) void activate(session.data.id) }}>
     <DatasetHeading session={session} />
     <DatasetGrid session={session} segment={segment} />
-    <StatusBar session={session} segment={segment} setSegment={(next) => {
+    <StatusBar active={active} session={session} segment={segment} setSegment={(next) => {
       if (session.selection) select(session.data.id, { index: next * segmentSize, column: session.selection.column })
       setRange({ token: session.view.token, segment: next })
     }} />
-  </>
+  </section>
+})
+
+function EditorPanes() {
+  const active = useWorkspace((state) => state.active)
+  const panes = useWorkspace((state) => state.panes)
+  const layout = useWorkspace((state) => state.layout)
+  const sessions = useWorkspace((state) => state.sessions)
+  const [fraction, setFraction] = useState(50)
+  const stack = layout === 'stack'
+  const resize = (value: number) => setFraction(Math.max(25, Math.min(75, Math.round(value))))
+  return <div className="editor-panes" data-layout={layout} style={{ '--primary-size': `${fraction}%` } as CSSProperties}>
+    {(panes ?? [active]).map((id) => {
+      const session = sessions.find(({ data }) => data.id === id)
+      return session ? <DatasetWorkspace key={session.data.id} session={session} active={active === id} /> :
+        <section key="empty" className="empty-editor-pane" aria-label="Empty editor pane">
+          <button className="text-button" onClick={() => void chooseFile()}>Open CSVs</button>
+        </section>
+    })}
+    {panes && <div className="editor-divider" role="separator" aria-label="Resize editor panes" tabIndex={0}
+      aria-orientation={stack ? 'horizontal' : 'vertical'} aria-valuemin={25} aria-valuemax={75} aria-valuenow={fraction}
+      onPointerDown={(event) => { if (event.button === 0) event.currentTarget.setPointerCapture(event.pointerId) }}
+      onPointerMove={(event) => {
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+        const rect = event.currentTarget.parentElement?.getBoundingClientRect()
+        if (rect) resize(100 * (stack ? (event.clientY - rect.top) / rect.height : (event.clientX - rect.left) / rect.width))
+      }}
+      onKeyDown={(event) => {
+        const decrease = stack ? 'ArrowUp' : 'ArrowLeft'
+        const increase = stack ? 'ArrowDown' : 'ArrowRight'
+        if (event.key !== decrease && event.key !== increase) return
+        event.preventDefault()
+        resize(fraction + (event.key === decrease ? -5 : 5))
+      }} />}
+  </div>
 }
 
 export default function App() {
@@ -171,7 +208,7 @@ export default function App() {
     <main className="main-pane">
       <Tabs />
       <Toolbar session={session} />
-      {session ? <DatasetWorkspace key={session.data.id} session={session} /> : <>
+      {session ? <EditorPanes /> : <>
         <Welcome />
         <StatusBar segment={0} setSegment={() => {}} />
       </>}

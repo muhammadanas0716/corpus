@@ -1,17 +1,17 @@
 import { useRef, useState } from 'react'
 import type { PointerEvent, ReactNode } from 'react'
 import {
-  ArrowDownToLine, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Columns3, FilterIcon,
-  FolderOpen, PanelLeftClose, PanelLeftOpen, PanelRight, Plus, Redo2, Save, Search, Settings2, Table2, Undo2, X,
+  ArrowDownToLine, Braces, Check, ChevronDown, ChevronLeft, ChevronRight, CircleAlert, Columns2, Columns3, FilterIcon,
+  FolderOpen, PanelLeftClose, PanelLeftOpen, PanelRight, Plus, Redo2, Rows2, Save, Search, Settings2, Square, Table2, Undo2, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import corpusIcon from '../../src-tauri/icons/128x128@2x.png'
-import { activate, applyQuery, changeHistory, chooseFile, closeSession, openPath, patchPreferences, writeDataset } from '../actions'
+import { activate, applyQuery, changeHistory, chooseFile, closeSession, openPath, patchPreferences, setEditorLayout, writeDataset } from '../actions'
 import { desktop } from '../desktop'
 import { columnName, count, delimiters, filterNames, formatBytes } from '../model'
 import type { Session } from '../model'
-import { acceptWorkspaceDrag, dropWorkspaceItem, pathItem, workspaceItemMime } from '../workspaceLibrary'
+import { acceptWorkspaceDrag, dropWorkspaceItem, expandWorkspaceFolder, pathItem, placeWorkspaceItems, startWorkspaceItemDrag } from '../workspaceLibrary'
 import { setWorkspace, useWorkspace } from '../workspace'
 import { segmentSize } from './Grid'
 import { FinderDrag, WorkspaceLibrary } from './WorkspaceLibrary'
@@ -83,10 +83,7 @@ export function Sidebar({ dropTarget }: { dropTarget?: string | null }) {
         {recents.length === 0 && <p className="sidebar-empty">Files you open appear here.</p>}
         {recents.map(({ path, name, options }) => <div className="library-row" key={path}>
           <button className="file-entry" title={path} draggable={!busy} disabled={busy} onClick={() => void openPath(path, options)}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move'
-              event.dataTransfer.setData(workspaceItemMime, JSON.stringify({ ...pathItem({ path, name, directory: false }), options }))
-            }}>
+            onDragStart={(event) => startWorkspaceItemDrag(event, { ...pathItem({ path, name, directory: false }), options })}>
             <FileIcon /><span className="truncate">{name}</span>
           </button>
           {!busy && <FinderDrag name={name} item={() => ({ name, path, children: [] })} />}
@@ -100,34 +97,55 @@ export function Sidebar({ dropTarget }: { dropTarget?: string | null }) {
 export function Tabs() {
   const sessions = useWorkspace((state) => state.sessions)
   const active = useWorkspace((state) => state.active)
+  const layout = useWorkspace((state) => state.layout)
+  const panes = useWorkspace((state) => state.panes)
   const busy = useWorkspace((state) => Boolean(state.job) || state.writing)
-  const dragging = useRef<number | null>(null)
+  const gesture = useRef<{ x: number; y: number; moved: boolean } | null>(null)
+  const suppressClick = useRef(false)
   return <div className="tab-strip">
     {sessions.length === 0 && <div className="welcome-tab"><Table2 /> Welcome</div>}
     <div className="tabs" role="tablist" aria-label="Open datasets">
       {sessions.map(({ data }) => <div key={data.id} className={`dataset-tab${data.id === active ? ' active-tab' : ''}`}
-        draggable={!busy} onDragStart={(event) => {
-          dragging.current = data.id
-          event.dataTransfer.effectAllowed = 'move'
-          event.dataTransfer.setData('text/plain', String(data.id))
-        }} onDragOver={(event) => {
-          if (dragging.current !== null) event.preventDefault()
-        }} onDragEnd={() => { dragging.current = null }} onDrop={(event) => {
-          const from = dragging.current
-          if (from === null) return
-          event.preventDefault()
-          dragging.current = null
-          setWorkspace(({ sessions: items }) => {
-            const order = [...items]
-            const start = order.findIndex((item) => item.data.id === from)
-            const end = order.findIndex((item) => item.data.id === data.id)
-            if (start < 0 || end < 0 || start === end) return {}
-            order.splice(end, 0, ...order.splice(start, 1))
-            return { sessions: order }
-          })
-        }}>
+        data-dataset-tab={data.id}
+        data-visible={panes?.includes(data.id) || undefined}
+        >
         <button className="dataset-tab-name" type="button" role="tab" aria-selected={data.id === active}
-          disabled={busy} title={data.path} onClick={() => void activate(data.id)}>
+          onPointerDown={(event) => {
+            if (event.button !== 0) return
+            gesture.current = { x: event.clientX, y: event.clientY, moved: false }
+            suppressClick.current = false
+            event.currentTarget.setPointerCapture(event.pointerId)
+          }}
+          onLostPointerCapture={() => { gesture.current = null }}
+          onPointerMove={(event) => {
+            const start = gesture.current
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 5) start.moved = true
+          }}
+          onPointerUp={(event) => {
+            if (!gesture.current?.moved || event.button !== 0) return
+            suppressClick.current = true
+            const hit = document.elementFromPoint(event.clientX, event.clientY)
+            if (hit?.closest('[data-workspace-drop-root]')) {
+              const parent = hit.closest<HTMLElement>('[data-workspace-folder]')?.dataset.workspaceFolder ?? null
+              placeWorkspaceItems([{
+                ...pathItem({ path: data.path, name: data.name, directory: false }),
+                options: { delimiter: data.delimiter, headers: data.headers },
+              }], parent)
+              if (parent !== null) expandWorkspaceFolder(parent)
+              return
+            }
+            const to = hit?.closest<HTMLElement>('[data-dataset-tab]')?.dataset.datasetTab
+            if (!to || Number(to) === data.id) return
+            setWorkspace(({ sessions: items }) => {
+              const order = [...items]
+              const start = order.findIndex((item) => item.data.id === data.id)
+              const end = order.findIndex((item) => item.data.id === Number(to))
+              if (start < 0 || end < 0) return {}
+              order.splice(end, 0, ...order.splice(start, 1))
+              return { sessions: order }
+            })
+          }}
+          disabled={busy} title={data.path} onClick={(event) => { if (!suppressClick.current || event.detail === 0) void activate(data.id) }}>
           <FileIcon /><span className="truncate">{data.name}</span>
           {data.state.dirty && <i className="dirty-dot" aria-label="Unsaved changes" />}
         </button>
@@ -135,6 +153,14 @@ export function Tabs() {
           disabled={busy} onClick={() => void closeSession(data.id)}><X /></Button>
       </div>)}
     </div>
+    {sessions.length > 0 && <div className="tab-layout" role="group" aria-label="Editor layout">
+      <Button variant="outline" size="icon-xs" className="tool-button" disabled={busy || layout === 'single'}
+        title="Single pane" aria-label="Single pane" aria-pressed={layout === 'single'} onClick={() => setEditorLayout('single')}><Square /></Button>
+      <Button variant="outline" size="icon-xs" className="tool-button" disabled={busy}
+        title="Split side by side" aria-label="Split side by side" aria-pressed={layout === 'side'} onClick={() => setEditorLayout('side')}><Columns2 /></Button>
+      <Button variant="outline" size="icon-xs" className="tool-button" disabled={busy}
+        title="Split top and bottom" aria-label="Split top and bottom" aria-pressed={layout === 'stack'} onClick={() => setEditorLayout('stack')}><Rows2 /></Button>
+    </div>}
   </div>
 }
 
@@ -204,13 +230,13 @@ export function DatasetHeading({ session }: { session: Session }) {
       <p>{data.delimiter === 'tab' ? 'TSV' : 'CSV'} <span>·</span> UTF-8{data.bom ? ' BOM' : ''}</p>
     </div>
     <div className="view-filters">
-      {query.search && <button className="view-filter" disabled={busy} title="Clear search" onClick={() => void applyQuery({ ...query, search: '' })}>
+      {query.search && <button className="view-filter" disabled={busy} title="Clear search" onClick={() => void applyQuery({ ...query, search: '' }, data.id)}>
         <Search /><bdi>{query.search}</bdi><X />
       </button>}
-      {query.filter && <button className="view-filter" disabled={busy} title="Clear filter" onClick={() => void applyQuery({ ...query, filter: null })}>
+      {query.filter && <button className="view-filter" disabled={busy} title="Clear filter" onClick={() => void applyQuery({ ...query, filter: null }, data.id)}>
         <FilterIcon /><bdi>{columnName(data.columns[query.filter.column], query.filter.column)} {filterNames[query.filter.operator].toLowerCase()} {query.filter.value}</bdi><X />
       </button>}
-      {queryStale && <button className="view-filter stale-filter" title="Reapply search, filter and sort" disabled={busy} onClick={() => void applyQuery(query)}>
+      {queryStale && <button className="view-filter stale-filter" title="Reapply search, filter and sort" disabled={busy} onClick={() => void applyQuery(query, data.id)}>
         Refresh view
       </button>}
     </div>
@@ -230,11 +256,11 @@ export function Welcome() {
   </section>
 }
 
-export function StatusBar({ session, segment, setSegment }: { session?: Session; segment: number; setSegment: (value: number) => void }) {
-  const job = useWorkspace((state) => state.job)
-  const notice = useWorkspace((state) => state.notice)
+export function StatusBar({ session, segment, setSegment, active = true }: { session?: Session; segment: number; setSegment: (value: number) => void; active?: boolean }) {
+  const job = useWorkspace((state) => active ? state.job : null)
+  const notice = useWorkspace((state) => active ? state.notice : null)
   const writing = useWorkspace((state) => state.writing)
-  const draft = useWorkspace((state) => state.draft?.value !== state.draft?.initial)
+  const draft = useWorkspace((state) => state.draft?.datasetId === session?.data.id && state.draft?.value !== state.draft?.initial)
   const data = session?.data
   const dirty = data?.state.dirty || draft
   const viewCount = session?.view.count ?? 0
@@ -257,7 +283,9 @@ export function StatusBar({ session, segment, setSegment }: { session?: Session;
       </>}
       {segmented && <div className="status-pages">
         <button aria-label="Previous row range" disabled={segment === 0 || Boolean(job) || writing} onClick={() => setSegment(segment - 1)}><ChevronLeft /></button>
-        <button title="Go to record" disabled={Boolean(job)} onClick={() => setWorkspace({ modal: 'jump' })}>
+        <button title="Go to record" disabled={Boolean(job)} onClick={() => {
+          if (data) void activate(data.id).then((ok) => { if (ok) setWorkspace({ modal: 'jump' }) })
+        }}>
           {count.format(segment * segmentSize + 1)}–{count.format(Math.min((segment + 1) * segmentSize, viewCount))}
         </button>
         <button aria-label="Next row range" disabled={(segment + 1) * segmentSize >= viewCount || Boolean(job) || writing} onClick={() => setSegment(segment + 1)}><ChevronRight /></button>
